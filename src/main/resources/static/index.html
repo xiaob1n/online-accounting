@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>在线记账系统</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --danger: #dc2626;
+            --success: #16a34a;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --border: #e2e8f0;
+            --text: #1e293b;
+            --muted: #64748b;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+        .container { max-width: 1080px; margin: 24px auto; padding: 0 16px; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+        .header h1 { font-size: 20px; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
+        .card h2 { font-size: 16px; margin-bottom: 12px; }
+        .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+        input, select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
+        button { padding: 7px 14px; border: none; border-radius: 6px; background: var(--primary); color: #fff; font-size: 14px; cursor: pointer; }
+        button:hover { background: var(--primary-hover); }
+        button.secondary { background: #64748b; }
+        button.danger { background: var(--danger); }
+        button.success { background: var(--success); }
+        button.sm { padding: 4px 10px; font-size: 12px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+        th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+        th { background: #f1f5f9; font-weight: 600; }
+        .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+        .tab { background: #e2e8f0; color: var(--text); }
+        .tab.active { background: var(--primary); color: #fff; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #e2e8f0; }
+        .badge.INCOME { background: #dcfce7; color: #166534; }
+        .badge.EXPENSE { background: #fee2e2; color: #991b1b; }
+        .badge.APPROVED { background: #dcfce7; color: #166534; }
+        .badge.PENDING { background: #fef9c3; color: #854d0e; }
+        .badge.DISABLED, .badge.REJECTED { background: #fee2e2; color: #991b1b; }
+        .bar-wrap { background: #e2e8f0; border-radius: 4px; height: 10px; width: 140px; display: inline-block; overflow: hidden; }
+        .bar { background: var(--primary); height: 100%; }
+        .toast { position: fixed; top: 16px; right: 16px; background: #1e293b; color: #fff; padding: 10px 16px; border-radius: 8px; display: none; z-index: 999; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+<div id="toast" class="toast"></div>
+<div class="container">
+    <div class="header">
+        <h1>在线记账系统</h1>
+        <div id="userInfo" class="hidden">
+            <span id="userLabel" style="margin-right: 12px; font-size: 14px;"></span>
+            <button class="secondary sm" onclick="logout()">退出登录</button>
+        </div>
+    </div>
+
+    <!-- 登录 / 注册区域 -->
+    <div id="authPanel" class="card" style="max-width: 420px; margin: 60px auto;">
+        <h2>账号登录 / 注册</h2>
+        <div class="row">
+            <input id="username" placeholder="用户名" style="width: 100%;">
+        </div>
+        <div class="row">
+            <input id="password" type="password" placeholder="密码" style="width: 100%;">
+        </div>
+        <div class="row">
+            <button onclick="login()">登录</button>
+            <button class="secondary" onclick="register()">个人用户注册</button>
+            <button class="secondary sm" onclick="fillAdmin()">填入管理员</button>
+        </div>
+        <p style="font-size: 12px; color: var(--muted); margin-top: 8px;">
+            默认管理员：admin / admin123。个人用户注册后需管理员审核通过方可登录。
+        </p>
+    </div>
+
+    <!-- 个人用户工作台 -->
+    <div id="userPanel" class="hidden">
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab('records', this)">记账与查询</button>
+            <button class="tab" onclick="switchTab('stats', this)">数据统计</button>
+            <button class="tab" onclick="switchTab('categories', this)">收支分类</button>
+        </div>
+
+        <!-- 1. 记账与多条件查询 -->
+        <div id="tab-records">
+            <div class="card">
+                <h2>新增 / 修改记账</h2>
+                <div class="row">
+                    <input type="hidden" id="editRecordId">
+                    <select id="recCategory"></select>
+                    <input id="recAmount" type="number" step="0.01" placeholder="金额">
+                    <input id="recDate" type="date">
+                    <input id="recRemark" placeholder="备注">
+                    <button onclick="saveRecord()">保存记录</button>
+                    <button class="secondary sm" onclick="resetRecordForm()">清空</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>流水查询与导出</h2>
+                <div class="row">
+                    <select id="qType">
+                        <option value="">全部类型</option>
+                        <option value="INCOME">收入</option>
+                        <option value="EXPENSE">支出</option>
+                    </select>
+                    <select id="qCategory"><option value="">全部分类</option></select>
+                    <input id="qStart" type="date" title="开始日期">
+                    <input id="qEnd" type="date" title="结束日期">
+                    <input id="qMin" type="number" step="0.01" placeholder="最小金额" style="width: 100px;">
+                    <input id="qMax" type="number" step="0.01" placeholder="最大金额" style="width: 100px;">
+                    <button onclick="loadRecords()">查询</button>
+                </div>
+                <div class="row">
+                    <span style="font-size: 13px; color: var(--muted);">导出格式：</span>
+                    <button class="secondary sm" onclick="exportRecords('csv')">导出 CSV</button>
+                    <button class="secondary sm" onclick="exportRecords('json')">导出 JSON</button>
+                    <button class="secondary sm" onclick="exportRecords('txt')">导出 TXT</button>
+                </div>
+                <table>
+                    <thead><tr><th>日期</th><th>类型</th><th>分类</th><th>金额</th><th>备注</th><th>操作</th></tr></thead>
+                    <tbody id="recordTable"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 2. 数据统计 -->
+        <div id="tab-stats" class="hidden card">
+            <h2>数据统计（模板方法 + 策略模式）</h2>
+            <div class="row">
+                <select id="sDimension">
+                    <option value="monthly">按月统计</option>
+                    <option value="daily">按天统计</option>
+                    <option value="category">按分类统计</option>
+                </select>
+                <select id="sType">
+                    <option value="">全部收支</option>
+                    <option value="INCOME">仅收入</option>
+                    <option value="EXPENSE">仅支出</option>
+                </select>
+                <input id="sStart" type="date">
+                <input id="sEnd" type="date">
+                <button onclick="loadStats()">开始统计</button>
+            </div>
+            <table>
+                <thead><tr><th>维度标签</th><th>笔数</th><th>总金额</th><th>占比图示</th></tr></thead>
+                <tbody id="statTable"></tbody>
+            </table>
+        </div>
+
+        <!-- 3. 收支分类 -->
+        <div id="tab-categories" class="hidden card">
+            <h2>收支类型管理</h2>
+            <div class="row">
+                <input type="hidden" id="editCatId">
+                <input id="catName" placeholder="分类名称（如：工资收入、吃饭）">
+                <select id="catType">
+                    <option value="INCOME">收入</option>
+                    <option value="EXPENSE">支出</option>
+                </select>
+                <button onclick="saveCategory()">保存分类</button>
+                <button class="secondary sm" onclick="resetCatForm()">清空</button>
+            </div>
+            <table>
+                <thead><tr><th>ID</th><th>分类名称</th><th>收支类型</th><th>操作</th></tr></thead>
+                <tbody id="catTable"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 管理员工作台 -->
+    <div id="adminPanel" class="hidden card">
+        <h2>管理员控制台 —— 注册审核与账号管理</h2>
+        <div class="row">
+            <select id="adminStatusFilter" onchange="loadUsers()">
+                <option value="">全部状态</option>
+                <option value="PENDING">待审核 (PENDING)</option>
+                <option value="APPROVED">已通过 (APPROVED)</option>
+                <option value="REJECTED">已拒绝 (REJECTED)</option>
+                <option value="DISABLED">已停用 (DISABLED)</option>
+            </select>
+            <button onclick="loadUsers()">刷新列表</button>
+        </div>
+        <table>
+            <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="userTable"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    let currentUser = null;
+    let categories = [];
+
+    function toast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.style.display = 'block';
+        setTimeout(() => el.style.display = 'none', 2500);
+    }
+
+    async function api(url, options = {}) {
+        const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+        if (currentUser) headers['X-User-Id'] = currentUser.id;
+        const res = await fetch(url, { ...options, headers });
+        const json = await res.json();
+        if (json.code !== 200) {
+            toast(json.message || '请求失败');
+            throw new Error(json.message);
+        }
+        return json.data;
+    }
+
+    function fillAdmin() {
+        document.getElementById('username').value = 'admin';
+        document.getElementById('password').value = 'admin123';
+    }
+
+    async function register() {
+        const username = document.getElementById('username').value.trim();
+        const password = document.getElementById('password').value.trim();
+        await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ username, password }) });
+        toast('注册成功，请等待管理员审核通过后登录');
+    }
+
+    async function login() {
+        const username = document.getElementById('username').value.trim();
+        const password = document.getElementById('password').value.trim();
+        currentUser = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+        document.getElementById('authPanel').classList.add('hidden');
+        document.getElementById('userInfo').classList.remove('hidden');
+        document.getElementById('userLabel').textContent = `${currentUser.username} (${currentUser.role})`;
+
+        if (currentUser.role === 'ADMIN') {
+            document.getElementById('adminPanel').classList.remove('hidden');
+            loadUsers();
+        } else {
+            document.getElementById('userPanel').classList.remove('hidden');
+            document.getElementById('recDate').valueAsDate = new Date();
+            await loadCategories();
+            await loadRecords();
+        }
+    }
+
+    function logout() {
+        currentUser = null;
+        document.getElementById('authPanel').classList.remove('hidden');
+        document.getElementById('userInfo').classList.add('hidden');
+        document.getElementById('userPanel').classList.add('hidden');
+        document.getElementById('adminPanel').classList.add('hidden');
+    }
+
+    function switchTab(name, btn) {
+        ['records', 'stats', 'categories'].forEach(t => document.getElementById('tab-' + t).classList.add('hidden'));
+        document.getElementById('tab-' + name).classList.remove('hidden');
+        document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+
+    // --- 管理员操作 ---
+    async function loadUsers() {
+        const status = document.getElementById('adminStatusFilter').value;
+        const users = await api('/api/admin/users' + (status ? '?status=' + status : ''));
+        document.getElementById('userTable').innerHTML = users.map(u => `
+            <tr>
+                <td>${u.id}</td>
+                <td>${u.username}</td>
+                <td>${u.role}</td>
+                <td><span class="badge ${u.status}">${u.status}</span></td>
+                <td>
+                    ${u.status === 'PENDING' ? `<button class="success sm" onclick="adminAct(${u.id},'approve')">通过</button>
+                    <button class="danger sm" onclick="adminAct(${u.id},'reject')">拒绝</button>` : ''}
+                    ${u.status === 'APPROVED' && u.role !== 'ADMIN' ? `<button class="danger sm" onclick="adminAct(${u.id},'disable')">停用</button>` : ''}
+                    ${u.status === 'DISABLED' ? `<button class="success sm" onclick="adminAct(${u.id},'enable')">启用</button>` : ''}
+                </td>
+            </tr>`).join('');
+    }
+
+    async function adminAct(id, action) {
+        await api(`/api/admin/users/${id}/${action}`, { method: 'POST' });
+        toast('操作成功');
+        loadUsers();
+    }
+
+    // --- 分类管理 ---
+    async function loadCategories() {
+        categories = await api('/api/categories');
+        const opts = categories.map(c => `<option value="${c.id}">${c.name} (${c.type === 'INCOME' ? '收入' : '支出'})</option>`).join('');
+        document.getElementById('recCategory').innerHTML = opts || '<option value="">请先添加分类</option>';
+        document.getElementById('qCategory').innerHTML = '<option value="">全部分类</option>' + opts;
+        document.getElementById('catTable').innerHTML = categories.map(c => `
+            <tr>
+                <td>${c.id}</td>
+                <td>${c.name}</td>
+                <td><span class="badge ${c.type}">${c.type}</span></td>
+                <td>
+                    <button class="secondary sm" onclick="editCat(${c.id},'${c.name}','${c.type}')">修改</button>
+                    <button class="danger sm" onclick="delCat(${c.id})">删除</button>
+                </td>
+            </tr>`).join('');
+    }
+
+    function editCat(id, name, type) {
+        document.getElementById('editCatId').value = id;
+        document.getElementById('catName').value = name;
+        document.getElementById('catType').value = type;
+    }
+
+    function resetCatForm() {
+        document.getElementById('editCatId').value = '';
+        document.getElementById('catName').value = '';
+    }
+
+    async function saveCategory() {
+        const id = document.getElementById('editCatId').value;
+        const name = document.getElementById('catName').value.trim();
+        const type = document.getElementById('catType').value;
+        if (id) {
+            await api('/api/categories/' + id, { method: 'PUT', body: JSON.stringify({ name, type }) });
+        } else {
+            await api('/api/categories', { method: 'POST', body: JSON.stringify({ name, type }) });
+        }
+        toast('分类已保存');
+        resetCatForm();
+        loadCategories();
+    }
+
+    async function delCat(id) {
+        await api('/api/categories/' + id, { method: 'DELETE' });
+        toast('分类已删除');
+        loadCategories();
+    }
+
+    // --- 记账查询与导出 ---
+    function buildQueryParams() {
+        const p = new URLSearchParams();
+        const map = { type: 'qType', categoryId: 'qCategory', startDate: 'qStart', endDate: 'qEnd', minAmount: 'qMin', maxAmount: 'qMax' };
+        Object.entries(map).forEach(([k, id]) => {
+            const v = document.getElementById(id).value;
+            if (v) p.set(k, v);
+        });
+        return p.toString();
+    }
+
+    async function loadRecords() {
+        const list = await api('/api/records?' + buildQueryParams());
+        document.getElementById('recordTable').innerHTML = list.map(r => `
+            <tr>
+                <td>${r.recordDate}</td>
+                <td><span class="badge ${r.type}">${r.type}</span></td>
+                <td>${r.categoryName}</td>
+                <td>¥${r.amount}</td>
+                <td>${r.remark || '-'}</td>
+                <td>
+                    <button class="secondary sm" onclick="editRecord(${r.id},${r.categoryId},${r.amount},'${r.recordDate}','${r.remark || ''}')">修改</button>
+                    <button class="danger sm" onclick="delRecord(${r.id})">删除</button>
+                </td>
+            </tr>`).join('');
+    }
+
+    function editRecord(id, catId, amount, date, remark) {
+        document.getElementById('editRecordId').value = id;
+        document.getElementById('recCategory').value = catId;
+        document.getElementById('recAmount').value = amount;
+        document.getElementById('recDate').value = date;
+        document.getElementById('recRemark').value = remark;
+    }
+
+    function resetRecordForm() {
+        document.getElementById('editRecordId').value = '';
+        document.getElementById('recAmount').value = '';
+        document.getElementById('recRemark').value = '';
+    }
+
+    async function saveRecord() {
+        const id = document.getElementById('editRecordId').value;
+        const body = {
+            categoryId: Number(document.getElementById('recCategory').value),
+            amount: Number(document.getElementById('recAmount').value),
+            recordDate: document.getElementById('recDate').value,
+            remark: document.getElementById('recRemark').value
+        };
+        if (id) {
+            await api('/api/records/' + id, { method: 'PUT', body: JSON.stringify(body) });
+        } else {
+            await api('/api/records', { method: 'POST', body: JSON.stringify(body) });
+        }
+        toast('记账保存成功');
+        resetRecordForm();
+        loadRecords();
+    }
+
+    async function delRecord(id) {
+        await api('/api/records/' + id, { method: 'DELETE' });
+        toast('记录已删除');
+        loadRecords();
+    }
+
+    async function exportRecords(format) {
+        const qs = buildQueryParams();
+        const res = await fetch(`/api/records/export?format=${format}&${qs}`, {
+            headers: { 'X-User-Id': currentUser.id }
+        });
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'records.' + format;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    // --- 数据统计 ---
+    async function loadStats() {
+        const p = new URLSearchParams();
+        p.set('dimension', document.getElementById('sDimension').value);
+        ['type:sType', 'startDate:sStart', 'endDate:sEnd'].forEach(item => {
+            const [k, id] = item.split(':');
+            const v = document.getElementById(id).value;
+            if (v) p.set(k, v);
+        });
+        const items = await api('/api/records/stats?' + p.toString());
+        const max = Math.max(...items.map(i => Number(i.totalAmount)), 1);
+        document.getElementById('statTable').innerHTML = items.map(i => {
+            const pct = Math.round((Number(i.totalAmount) / max) * 100);
+            return `<tr>
+                <td>${i.label}</td>
+                <td>${i.count}</td>
+                <td>¥${i.totalAmount}</td>
+                <td><div class="bar-wrap"><div class="bar" style="width:${pct}%"></div></div></td>
+            </tr>`;
+        }).join('') || '<tr><td colspan="4">暂无数据</td></tr>';
+    }
+</script>
+</body>
+</html>
