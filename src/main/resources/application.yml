@@ -13,7 +13,14 @@ spring:
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # 使用 SLF4J 统一管理 MyBatis SQL 日志，避免 StdOutImpl 直接输出到控制台
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+
+logging:
+  level:
+    root: info
+    # 默认不打印每条 SQL，排查问题时可改为 debug
+    com.lsu.accounting.mapper: info
 
 server:
   port: 8080
